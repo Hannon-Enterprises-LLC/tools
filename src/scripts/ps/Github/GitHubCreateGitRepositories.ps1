@@ -1,9 +1,15 @@
 <#
 .\GitHubCreateGitRepositories.ps1 -RepositoryName us-hannonenterprises-llc-rag -Visibility public -Owner Hannon-Enterprises-LLC
+.\GitHubCreateGitRepositories.ps1 `
+    -RepositoryName CqrsMediatorDemo `
+    -Visibility private `
+    -Owner patrickhannon
+
+C:\Working\github\tools\src\scripts\ps\Github\GitHubCreateGitRepositories.ps1 -RepositoryName CqrsMediatorDemo -Visibility private -Owner patrickhannon
 #>
 [CmdletBinding()]
 param(
-    [string]$SourcePath = 'C:\working\github\us-hannonenterprises-llc-rag',
+    [string]$SourcePath = 'C:\Working\github\test_code_for_tech_interviews\CqrsMediatorDemo',
     [string]$RepositoryName,
     [string]$Owner,
     [ValidateSet('private', 'public', 'internal')]
