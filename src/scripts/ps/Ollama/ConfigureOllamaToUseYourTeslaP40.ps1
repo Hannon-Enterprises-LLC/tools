@@ -1,0 +1,9 @@
+$env:CUDA_VISIBLE_DEVICES = "GPU-06c62642-1935-94cb-978f-17c6637f374e"
+$env:OLLAMA_CONTEXT_LENGTH = "8192"
+$env:OLLAMA_NUM_PARALLEL = "1"
+$env:OLLAMA_MAX_LOADED_MODELS = "1"
+$env:OLLAMA_DEBUG = "1"
+
+Remove-Item Env:OLLAMA_LLM_LIBRARY -ErrorAction SilentlyContinue
+
+ollama serve
