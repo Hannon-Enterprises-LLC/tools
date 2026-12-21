@@ -143,3 +143,80 @@ ollama run qwen2.5-coder:14b "Explain dependency injection in C#."
 ollama ps
 
 nvidia-smi
+
+#C: 7.19 giga-bytes
+
+#1. Configure the model directory
+$modelsPath = "D:\Ollama\Models"
+
+New-Item -ItemType Directory -Path $modelsPath -Force
+
+# Set permanently at system level
+[Environment]::SetEnvironmentVariable(
+    "OLLAMA_MODELS",
+    $modelsPath,
+    "Machine"
+)
+
+# Set for the current PowerShell session
+$env:OLLAMA_MODELS = $modelsPath
+
+#3. Run your model2.
+$env:OLLAMA_MODELS = "D:\Ollama\Models"
+
+ollama serve
+#run the model 
+ollama run qwen2.5-coder:14b "Explain dependency injection in C#."
+
+ollama ps
+
+nvidia-smi
+
+<#
+ollama run qwen2.5-coder:14b "Explain dependency injection in C#."
+Error: 500 Internal Server Error: llama-server process has terminated: exit status 0xc0000409: The system detected an overrun of a stack-based buffer in this application. This overrun could potentially allow a malicious user to gain control of this application.: CUDA error
+CUDA error: too many resources requested for launch
+#>
+
+$env:GGML_CUDA_DISABLE_FUSION = "1"
+$env:OLLAMA_MODELS = "D:\Ollama\Models"
+$env:OLLAMA_LLM_LIBRARY = "cuda_v12"
+$env:OLLAMA_VULKAN = "false"
+$env:OLLAMA_FLASH_ATTENTION = "0"
+$env:OLLAMA_KV_CACHE_TYPE = "f16"
+$env:OLLAMA_CONTEXT_LENGTH = "8192"
+$env:OLLAMA_NUM_PARALLEL = "1"
+$env:OLLAMA_DEBUG = "1"
+
+ollama serve
+
+ollama run qwen2.5-coder:14b "Explain dependency injection in C#."
+
+ollama ps
+
+nvidia-smi
+
+#3. If it works, make the workaround permanent
+[Environment]::SetEnvironmentVariable(
+    "GGML_CUDA_DISABLE_FUSION",
+    "1",
+    "Machine"
+)
+
+#1. Increase Ollama's context window
+
+$env:GGML_CUDA_DISABLE_FUSION = "1"
+$env:OLLAMA_MODELS = "D:\Ollama\Models"
+$env:OLLAMA_LLM_LIBRARY = "cuda_v12"
+$env:OLLAMA_VULKAN = "false"
+$env:OLLAMA_FLASH_ATTENTION = "0"
+$env:OLLAMA_KV_CACHE_TYPE = "f16"
+$env:OLLAMA_CONTEXT_LENGTH = "32768"
+$env:OLLAMA_NUM_PARALLEL = "1"
+$env:OLLAMA_KEEP_ALIVE = "-1"
+
+ollama serve
+
+#Verify GPU allocation
+ollama ps
+nvidia-smi
