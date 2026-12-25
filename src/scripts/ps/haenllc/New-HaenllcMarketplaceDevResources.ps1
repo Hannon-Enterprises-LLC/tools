@@ -1,18 +1,18 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-  Provision the HAENLLC marketplace DEV resource group and its 15 resources.
+  Provision the HAENLLC marketplace DEV resource group and its 11 resources.
 .DESCRIPTION
   Uses Azure CLI (az), not the Az PowerShell module. Preview is the default.
   Apply requires an explicit subscription ID and APIM publisher email.
   Existing resources are reused, not recreated or resized. No deletions.
+  Function App, Function Plan, Service Bus and Event Hubs are deferred.
+  Previously provisioned deferred resources are not changed or deleted.
   See https://learn.microsoft.com/cli/azure/ for Azure CLI command reference.
 .EXAMPLE
   .\New-HaenllcMarketplaceDevResources.ps1
 .EXAMPLE
-  .\New-HaenllcMarketplaceDevResources.ps1 -Apply -SubscriptionId '<subscription-guid>' -PublisherEmail '<your-email>'
-.EXAMPLE
-  .\New-HaenllcMarketplaceDevResources.ps1 -Apply -SubscriptionId '<subscription-guid>' -PublisherEmail '<your-email>' -ServiceBusSku Standard
+  .\New-HaenllcMarketplaceDevResources.ps1 -Apply -SubscriptionId '4aad3aaf-1575-4b1f-8c0d-e9e8c9563f09' -PublisherEmail 'contact@haenllc.com'
 #>
 [CmdletBinding()]
 param(
@@ -22,12 +22,6 @@ param(
     [string]$PublisherName = 'Hannon Enterprises LLC',
     [ValidateSet('B1','B2','B3','S1','P0V3','P1V3')]
     [string]$ApiPlanSku = 'B1',
-    [ValidateSet('B1','B2','B3','S1')]
-    [string]$FunctionPlanSku = 'B1',
-    [ValidateSet('Basic','Standard')]
-    [string]$ServiceBusSku = 'Basic',
-    [ValidateSet('Basic','Standard')]
-    [string]$EventHubsSku = 'Basic',
     [ValidateSet('Free','Standard')]
     [string]$AppConfigSku = 'Free',
     [switch]$ConfigureExistingApps
@@ -42,13 +36,9 @@ $Location = 'westus3'
 $RG = 'rg-haenllc-marketplace-dev-wus3-001'
 $ApiPlan = 'asp-haenllc-api-dev-wus3-001'
 $Api = 'app-haenllc-api-dev-wus3-001'
-$Func = 'func-haenllc-sync-dev-wus3-001'
-$FuncPlan = 'asp-haenllc-func-dev-wus3-001'
 $KV = 'kv-haenllc-dev-wus3-001'
 $Storage = 'sthaenllcfuncdevwus3001'
 $Cosmos = 'cosmos-haenllc-dev-wus3-001'
-$SB = 'sbns-haenllc-dev-wus3-001'
-$EH = 'evhns-haenllc-dev-wus3-001'
 $VNet = 'vnet-haenllc-dev-wus3-001'
 $Log = 'log-haenllc-dev-wus3-001'
 $Insights = 'appi-haenllc-api-dev-wus3-001'
@@ -66,19 +56,16 @@ $Plan = @(
     [pscustomobject]@{Name=$KV;        Type='Key Vault';          SKU='Standard / RBAC'}
     [pscustomobject]@{Name=$Storage;   Type='Storage account';    SKU='Standard_LRS'}
     [pscustomobject]@{Name=$Cosmos;    Type='Cosmos DB';          SKU='NoSQL serverless'}
-    [pscustomobject]@{Name=$SB;        Type='Service Bus';        SKU=$ServiceBusSku}
-    [pscustomobject]@{Name=$EH;        Type='Event Hubs';         SKU="$EventHubsSku / 1 TU"}
     [pscustomobject]@{Name=$AppConfig; Type='App Configuration';  SKU=$AppConfigSku}
     [pscustomobject]@{Name=$ApiPlan;   Type='App Service plan';   SKU="$ApiPlanSku Linux"}
-    [pscustomobject]@{Name=$FuncPlan;  Type='Function plan';      SKU="$FunctionPlanSku Linux dedicated"}
     [pscustomobject]@{Name=$Api;       Type='Web app';            SKU='.NET 10'}
-    [pscustomobject]@{Name=$Func;      Type='Function app';       SKU='.NET 10 isolated'}
     [pscustomobject]@{Name=$APIM;      Type='API Management';     SKU='Consumption'}
 )
 
 Write-Host "HAENLLC Marketplace DEV - $Location" -ForegroundColor Cyan
 $Plan | Format-Table -AutoSize | Out-Host
-Write-Warning 'Paid resources will incur charges, including both dedicated plans and the Event Hubs namespace.'
+Write-Warning 'The dedicated API App Service plan incurs charges even when its web app is idle. Other resources may incur usage charges.'
+Write-Host 'Deferred (not provisioned): Function App, Function Plan, Service Bus and Event Hubs. Existing deferred resources are not modified or deleted.' -ForegroundColor Yellow
 if (-not $Apply) {
     Write-Host 'PREVIEW ONLY. No Azure commands were executed.' -ForegroundColor Yellow
     Write-Host 'To provision, rerun with -Apply -SubscriptionId <guid> -PublisherEmail <email>.'
@@ -122,7 +109,7 @@ Write-Host "Target resource group: $RG" -ForegroundColor Cyan
 # Ensure the required resource providers are registered. This changes subscription
 # registration status but does not itself create billable resources.
 $Providers = @('Microsoft.Web','Microsoft.Network','Microsoft.Storage','Microsoft.KeyVault',
-    'Microsoft.DocumentDB','Microsoft.ServiceBus','Microsoft.EventHub',
+    'Microsoft.DocumentDB',
     'Microsoft.OperationalInsights','Microsoft.Insights','Microsoft.ManagedIdentity',
     'Microsoft.AppConfiguration','Microsoft.ApiManagement')
 foreach ($provider in $Providers) {
@@ -195,7 +182,7 @@ Ensure-Resource -Name $Insights -Type 'Microsoft.Insights/components' -CreateArg
 Ensure-Resource -Name $Identity -Type 'Microsoft.ManagedIdentity/userAssignedIdentities' -CreateArguments (
     @('identity','create','--name',$Identity) + $regionalArgs + $tagArgs)
 
-# 3. Secrets and storage. Shared-key access remains enabled for default Functions host storage.
+# 3. Secrets and general-purpose application storage. Existing storage authentication defaults are unchanged.
 # Key Vault purge protection is irreversible until its retention period expires.
 Ensure-Resource -Name $KV -Type 'Microsoft.KeyVault/vaults' -CreateArguments (
     @('keyvault','create','--name',$KV,'--sku','standard','--enable-rbac-authorization','true',
@@ -204,27 +191,19 @@ Ensure-Resource -Name $Storage -Type 'Microsoft.Storage/storageAccounts' -Create
     @('storage','account','create','--name',$Storage,'--sku','Standard_LRS','--kind','StorageV2',
       '--https-only','true','--min-tls-version','TLS1_2','--allow-blob-public-access','false') + $regionalArgs + $tagArgs)
 
-# 4. Application data and messaging. Users/apps must receive appropriate data-plane roles later.
+# 4. Application data and configuration. Users/apps must receive appropriate data-plane roles later.
 Ensure-Resource -Name $Cosmos -Type 'Microsoft.DocumentDB/databaseAccounts' -CreateArguments (
     @('cosmosdb','create','--name',$Cosmos,'--kind','GlobalDocumentDB','--capabilities','EnableServerless',
       '--locations',"regionName=$Location",'failoverPriority=0','isZoneRedundant=False',
       '--disable-local-auth','true') + $groupArgs + $tagArgs)
-Ensure-Resource -Name $SB -Type 'Microsoft.ServiceBus/namespaces' -CreateArguments (
-    @('servicebus','namespace','create','--name',$SB,'--sku',$ServiceBusSku,'--minimum-tls-version','1.2',
-      '--disable-local-auth','true') + $regionalArgs + $tagArgs)
-Ensure-Resource -Name $EH -Type 'Microsoft.EventHub/namespaces' -CreateArguments (
-    @('eventhubs','namespace','create','--name',$EH,'--sku',$EventHubsSku,'--capacity','1',
-      '--minimum-tls-version','1.2','--disable-local-auth','true') + $regionalArgs + $tagArgs)
 Ensure-Resource -Name $AppConfig -Type 'Microsoft.AppConfiguration/configurationStores' -CreateArguments (
     @('appconfig','create','--name',$AppConfig,'--sku',$AppConfigSku,'--disable-local-auth','true') + $regionalArgs + $tagArgs)
 
-# 5. Separate named, dedicated Linux hosting plans.
+# 5. Dedicated Linux API hosting plan.
 Ensure-Resource -Name $ApiPlan -Type 'Microsoft.Web/serverfarms' -CreateArguments (
     @('appservice','plan','create','--name',$ApiPlan,'--sku',$ApiPlanSku,'--is-linux') + $regionalArgs + $tagArgs)
-Ensure-Resource -Name $FuncPlan -Type 'Microsoft.Web/serverfarms' -CreateArguments (
-    @('functionapp','plan','create','--name',$FuncPlan,'--sku',$FunctionPlanSku,'--is-linux','true','--number-of-workers','1') + $regionalArgs + $tagArgs)
 
-# 6. Application hosts. These commands create empty hosts, not deployment artifacts.
+# 6. API application host. This creates an empty host, not deployment artifacts.
 Ensure-Resource -Name $Api -Type 'Microsoft.Web/sites' -CreateArguments (
     @('webapp','create','--name',$Api,'--plan',$ApiPlan,'--runtime','DOTNETCORE:10.0',
       '--assign-identity',$identityId) + $groupArgs + $tagArgs)
@@ -243,22 +222,11 @@ if ($script:Created.Contains($Api) -or $ConfigureExistingApps) {
         'ASPNETCORE_ENVIRONMENT=Development') + $groupArgs)
 }
 
-Ensure-Resource -Name $Func -Type 'Microsoft.Web/sites' -CreateArguments (
-    @('functionapp','create','--name',$Func,'--plan',$FuncPlan,'--storage-account',$Storage,
-      '--os-type','Linux','--runtime','dotnet-isolated','--runtime-version','10.0',
-      '--functions-version','4','--app-insights',$Insights) + $groupArgs + $tagArgs)
-if ($script:Created.Contains($Func) -or $ConfigureExistingApps) {
-    Invoke-AzCli -Arguments (@('functionapp','update','--name',$Func,'--https-only','true') + $groupArgs)
-    Invoke-AzCli -Arguments (@('functionapp','config','set','--name',$Func,'--min-tls-version','1.2','--always-on','true','--ftps-state','Disabled') + $groupArgs)
-    # No shared user-assigned API identity: Functions gets its own system identity.
-    Invoke-AzCli -Arguments (@('functionapp','identity','assign','--name',$Func) + $groupArgs)
-}
-
 # 7. API gateway. API imports and authentication policies are not created here.
 Ensure-Resource -Name $APIM -Type 'Microsoft.ApiManagement/service' -CreateArguments (
     @('apim','create','--name',$APIM,'--sku-name','Consumption','--publisher-name',$PublisherName,'--publisher-email',$PublisherEmail) + $regionalArgs + $tagArgs)
 
-Write-Host "`nProvisioning complete. Created $($script:Created.Count) of 15 requested resources during this run." -ForegroundColor Green
+Write-Host "`nProvisioning complete. Created $($script:Created.Count) of $($Plan.Count - 1) requested resources during this run." -ForegroundColor Green
 Invoke-AzCli -Arguments (@('resource','list','--query','[].{Name:name,Type:type,Location:location}') + $groupArgs) -OutputFormat table | Out-Host
 Write-Host "Portal: https://portal.azure.com/#resource/subscriptions/$SubscriptionId/resourceGroups/$RG/overview"
-Write-Warning 'Next: assign least-privilege data roles, create data/queue/event entities, configure networking and deploy code. Existing resources are not validated for SKU/runtime or reconfigured unless specifically requested.'
+Write-Warning 'Next: assign least-privilege data roles, create Cosmos DB databases and containers, configure networking and deploy code. Existing resources are not validated for SKU/runtime or reconfigured unless specifically requested.'
