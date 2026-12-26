@@ -12,7 +12,7 @@
 .EXAMPLE
   .\New-HaenllcMarketplaceDevResources.ps1
 .EXAMPLE
-  .\New-HaenllcMarketplaceDevResources.ps1 -Apply -SubscriptionId '4aad3aaf-1575-4b1f-8c0d-e9e8c9563f09' -PublisherEmail 'contact@haenllc.com'
+D:\working\github\tools\src\scripts\ps\haenllc\New-HaenllcMarketplaceDevResources.ps1 -Apply -SubscriptionId '4aad3aaf-1575-4b1f-8c0d-e9e8c9563f09' -PublisherEmail 'contact@haenllc.com'
 #>
 [CmdletBinding()]
 param(
@@ -194,10 +194,9 @@ Ensure-Resource -Name $Storage -Type 'Microsoft.Storage/storageAccounts' -Create
 # 4. Application data and configuration. Users/apps must receive appropriate data-plane roles later.
 Ensure-Resource -Name $Cosmos -Type 'Microsoft.DocumentDB/databaseAccounts' -CreateArguments (
     @('cosmosdb','create','--name',$Cosmos,'--kind','GlobalDocumentDB','--capabilities','EnableServerless',
-      '--locations',"regionName=$Location",'failoverPriority=0','isZoneRedundant=False',
-      '--disable-local-auth','true') + $groupArgs + $tagArgs)
+      '--locations',"regionName=$Location",'failoverPriority=0','isZoneRedundant=False') + $groupArgs + $tagArgs)
 Ensure-Resource -Name $AppConfig -Type 'Microsoft.AppConfiguration/configurationStores' -CreateArguments (
-    @('appconfig','create','--name',$AppConfig,'--sku',$AppConfigSku,'--disable-local-auth','true') + $regionalArgs + $tagArgs)
+    @('appconfig','create','--name',$AppConfig,'--sku',$AppConfigSku,'--disable-local-auth') + $regionalArgs + $tagArgs)
 
 # 5. Dedicated Linux API hosting plan.
 Ensure-Resource -Name $ApiPlan -Type 'Microsoft.Web/serverfarms' -CreateArguments (
